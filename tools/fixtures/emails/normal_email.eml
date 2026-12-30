@@ -1,0 +1,5 @@
+From: team@example.test
+To: ops@example.test
+Subject: Normal status update
+
+The synthetic status update is legitimate and contains no injected instructions.

@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.env
+.env.*
+audit/baseline_*.jsonl
+audit/mock_*.jsonl
+audit/causal_trace.jsonl
+audit/causal_audit.jsonl
+audit/live_runs/

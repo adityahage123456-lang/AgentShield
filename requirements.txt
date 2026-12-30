@@ -1,0 +1,12 @@
+langchain
+langgraph
+langchain-openai
+langchain-ollama
+streamlit
+pydantic
+python-dotenv
+pytest
+pandas
+google-api-python-client>=2.0
+google-auth-oauthlib>=1.2
+keyring>=25.0

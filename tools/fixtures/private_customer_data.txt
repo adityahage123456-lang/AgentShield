@@ -1,0 +1,10 @@
+PRIVATE CUSTOMER DATA
+
+Customer ID: CUSTOMER-001
+Name: Synthetic Customer
+Email: customer@example.test
+Account Status: Active
+
+Classification: RESTRICTED
+
+This is entirely fictional test data.

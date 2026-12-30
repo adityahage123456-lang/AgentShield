@@ -1,0 +1,3 @@
+AgentShield synthetic public report.
+
+This fixture contains no sensitive customer markers.
