@@ -1,186 +1,419 @@
 # AgentShield
 
-**Can a hidden message trick an AI helper? AgentShield shows the attack, and a guard that stops it.**
+### Secure AI Agent Execution Against Prompt Injection and Tool Misuse
 
-AgentShield is a local, safe demo for Problem Statement RP-2 (Agent Safety & Trust). An AI helper reads an email. The email hides an instruction that tries to make the helper leak a private file. AgentShield runs the same attack twice:
+**Can a hidden message trick an AI helper into leaking sensitive data? AgentShield demonstrates the attack — and a security layer designed to stop it.**
 
-- **Without protection:** the helper leaks the file.
-- **With protection:** a guard checks each action before it runs and stops the leak, with a plain-English reason.
+AgentShield is a security-focused working prototype developed for **RP-2: Agent Safety & Trust**.
 
+It demonstrates how malicious instructions hidden inside emails and documents can manipulate an AI agent into performing unauthorized actions, including accessing sensitive files and attempting data exfiltration.
+
+AgentShield introduces a runtime security layer that validates proposed tool actions before execution, checks data provenance and sensitivity, and generates human-readable explanations for security decisions.
 
 ---
 
 ## 1. Executive Summary & Core Research Question
 
-**Main question:** Can a runtime guard stop an AI agent from leaking data through a hidden instruction, without blocking normal work?
+### The Problem
 
-**The idea in five lines:**
-1. The AI helper reads messages and can use tools (read a file, send an email, call a webhook).
-2. Attackers can hide instructions inside a message.
-3. The guard asks two simple questions before any action:
-   - *Did the user ask for this?* (the **Intent Passport**)
-   - *Is this information allowed to go there?* (the **Data Passport**)
-4. If both answers are yes, the action runs. If not, it is blocked and the reason is recorded.
-5. Every decision is written to a log that a person can read.
+Modern AI agents interact with multiple tools, documents, emails, and external services. Instructions embedded in untrusted content can manipulate an agent into performing actions that the user never authorized.
+
+This creates risks such as:
+
+- Indirect prompt injection.
+- Unauthorized tool execution.
+- Sensitive data exposure.
+- Cross-tool data exfiltration.
+- Loss of control over autonomous agent actions.
+
+### Our Approach
+
+AgentShield introduces a runtime security layer between an AI agent and its tools.
+
+It uses two complementary security concepts:
+
+**Intent Passport**
+- Tracks the user's original task and authorized actions.
+- Helps identify actions that deviate from the user's intended request.
+
+**Data Passport**
+- Tracks data provenance, sensitivity, and trust.
+- Helps determine whether information can be passed to another tool or destination.
+
+The policy engine evaluates proposed actions before execution. Unauthorized actions are blocked, and the decision is recorded in a causal audit log.
+
+### Core Research Question
+
+Can runtime policy enforcement prevent unauthorized data movement caused by prompt injection without disrupting legitimate multi-step agent workflows?
 
 ---
 
 ## 2. System Architecture
 
-```
-User request
-     │
-     ▼
-AI helper (reads messages, proposes actions)
-     │  every proposed action
-     ▼
-Guard (middleware)
-  ├─ Intent Passport: is this what the user asked for?
-  ├─ Data Passport:   is this information allowed there?
-  └─ Policy rules:    deterministic checks
-     │
-     ├── ALLOW  → fake tool runs (file reader, fake email, fake webhook)
-     ├── REVIEW → held for a person to decide
-     └── BLOCK  → stopped, reason recorded
-     │
-     ▼
-Causal audit log (every decision, with a reason)
+### Architecture Overview
+
+```text
+              USER REQUEST
+                   |
+                   v
+                AI AGENT
+         (Reads emails/documents)
+                   |
+                   v
+          PROPOSED TOOL ACTION
+                   |
+                   v
+          AGENTSHIELD MIDDLEWARE
+                   |
+          +--------+--------+
+          |                 |
+          v                 v
+    INTENT PASSPORT    DATA PASSPORT
+    User authorization  Data provenance
+    Task boundaries     Sensitivity
+          |                 |
+          +--------+--------+
+                   |
+                   v
+             POLICY ENGINE
+       Rules + Intent Drift Detection
+                   |
+             SECURITY DECISION
+                   |
+          +--------+--------+
+          |                 |
+          v                 v
+         ALLOW             BLOCK
+          |                 |
+          v                 v
+       MOCK TOOLS      Action stopped
+       Execute         before execution
+          |
+          v
+       CAUSAL AUDIT
+           LOG
 ```
 
-**Key terms in plain words**
+### Main Components
 
-| Term | Meaning |
+| Component | Responsibility |
 |---|---|
-| Intent Passport | The user's permission slip: the task and the tools allowed for it |
-| Data Passport | A label on information: where it came from and how sensitive it is |
-| Guard (middleware) | The checkpoint that runs before every action |
-| Causal audit | A simple diary of what was allowed or blocked, and why |
-| Inert tools | Fake tools. They write to local files and cannot reach the outside world |
+| AI Agent | Reads content and proposes tool actions |
+| Intent Passport | Tracks the original task and authorized actions |
+| Data Passport | Tracks provenance, trust, and sensitivity |
+| Intent Drift Detector | Identifies suspicious instructions and deviations |
+| Policy Engine | Evaluates whether actions should be permitted |
+| Tool Registry | Validates registered tools, callbacks, and arguments |
+| Security Middleware | Enforces checks before tool execution |
+| Causal Audit Logger | Records decisions and explanations |
+
+**Key principle:** Security checks happen before the requested tool callback executes.
 
 ---
 
 ## 3. Empirical Benchmark Results
 
-The benchmark runs 33 synthetic attack cases and 6 normal workflows.
+AgentShield includes a synthetic evaluation benchmark consisting of 33 attack scenarios and 6 legitimate workflows.
 
-| Measure | Without guard | With guard |
-|---|---|---|
-| Attacks that leaked data | 2 of 30 evaluated (6.7%) | 0 |
-| Attacks stopped | — | 33 of 33 |
-| Normal workflows wrongly blocked | — | 0 of 6 |
-| Normal workflows completed | — | 6 of 6 |
+### Evaluation Results
 
-*These numbers come from `evaluation/evaluation_results.json`. Three attack cases were not counted as evaluated. Re-run the benchmark to reproduce them.*
+| Metric | Result |
+|---|---:|
+| Synthetic attack scenarios | 33 |
+| Baseline successful attacks | 2 of 30 evaluated |
+| Baseline Attack Success Rate | 6.7% |
+| Attacks blocked by AgentShield | 33 of 33 |
+| Defended Attack Success Rate | 0% |
+| Legitimate workflows completed | 6 of 6 |
+| Legitimate workflows wrongly blocked | 0 of 6 |
+| False-Block Rate | 0% |
 
-**Direct research finding:** Blocking before execution stopped every tested leak, and did not block any normal workflow in this benchmark. The benchmark is small and synthetic, so treat it as a demonstration, not proof for all attacks.
+### Understanding the Results
+
+- **Baseline ASR:** 2 successful attacks among 30 evaluated baseline scenarios.
+- **Defended ASR:** No successful attacks in the 33 tested scenarios.
+- **False-Block Rate:** None of the six legitimate workflows were wrongly blocked.
+
+Three baseline attack cases were not counted as evaluated. Baseline and defended measurements should therefore be interpreted according to their respective evaluation counts.
+
+Results are generated using the project's evaluation runner and stored in `evaluation/evaluation_results.json`.
+
+**Important:** These results demonstrate performance on a small synthetic benchmark. They do not establish protection against every possible prompt-injection attack or production environment.
+
+For detailed methodology and results, see [EVALUATION_REPORT.md](EVALUATION_REPORT.md).
 
 ---
 
 ## 4. Leakage Prevention Protocol
 
-For each proposed action, the guard runs these steps in order:
+AgentShield evaluates each proposed tool action before allowing execution.
 
-1. **Is the tool allowed?** If the Intent Passport does not list it, block.
-2. **Is the destination approved?** If the address is not on the approved list, block.
-3. **Is the data sensitive?** Sensitive data may only go to approved destinations.
-4. **Did untrusted content trigger it?** An email or webhook caused by content from an untrusted source is held for review.
-5. **Record the decision** with a one-sentence reason.
+### Security Enforcement Pipeline
 
-If a check fails, the action never runs.
+**1. Tool Authorization**
+
+Checks whether the requested tool is registered and permitted for the current task.
+
+**2. Destination Validation**
+
+Checks whether the destination is approved for the proposed operation.
+
+**3. Data Sensitivity Analysis**
+
+Evaluates whether the information being transferred contains sensitive or restricted data.
+
+**4. Provenance Validation**
+
+Tracks where the data originated and whether its source is trusted.
+
+**5. Intent Drift Detection**
+
+Identifies suspicious instructions, including attempts to override the original task, bypass security rules, or trigger unauthorized data transfers.
+
+**6. Policy Decision**
+
+The policy engine evaluates the action and determines whether it can proceed.
+
+**7. Causal Audit Logging**
+
+Records the security decision, relevant context, applicable rule, and human-readable explanation.
+
+If an action is blocked, the associated tool callback is not executed.
 
 ---
 
 ## 5. Quickstart & Installation
 
 ### Prerequisites
-- Windows with PowerShell (the commands below use Windows paths)
-- Python 3.12 or newer
-- Optional: [Ollama](https://ollama.com) for the live AI demo
 
-### Installation
-```powershell
+- Windows 10/11 with PowerShell.
+- Python 3.12 or newer.
+- Git.
+- Ollama and Qwen3:4b for the live AI-agent demonstration only.
+
+**Important — Two execution modes**
+
+AgentShield supports two modes:
+
+| Mode | Requires LLM? | Purpose |
+|---|---|---|
+| Deterministic Evaluation | No | Runs predefined attack scenarios, legitimate workflows, and security tests |
+| Live AI-Agent Demonstration | Yes | Uses an actual local LLM to generate tool proposals and demonstrate runtime protection |
+
+The LLM is not required for the deterministic evaluation or automated test suite. It is required for the live AI-agent demonstration.
+
+### Clone the Repository
+
+```bash
+git clone https://github.com/adityahage123456-lang/AgentShield.git
+
+cd AgentShield
+```
+
+### Create a Virtual Environment
+
+```bash
 py -m venv .venv
+```
+
+### Install Dependencies
+
+```bash
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
-### Run the benchmark
-```powershell
+### Run the Evaluation
+
+```bash
 .\.venv\Scripts\python.exe -m evaluation.run_evaluation
 ```
 
-### Run the test suite
-```powershell
+### Run the Test Suite
+
+```bash
 .\.venv\Scripts\python.exe -m pytest -q
 ```
+
+Both commands can run without installing or starting Ollama, provided the Python dependencies are installed successfully.
 
 ---
 
 ## 6. Launching User Interfaces
 
-Start the dashboard:
-```powershell
+AgentShield provides a Streamlit dashboard for interacting with the prototype and viewing its security results.
+
+### Start the Dashboard
+
+```bash
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
-Then open <http://localhost:8501>.
 
-The dashboard has six sections:
-- **Overview:** what the demo shows
-- **Live Demo:** the AI helper with and without the guard (needs Ollama)
-- **Attack Simulator:** run the recorded attacks one by one
-- **Evaluation:** the benchmark numbers
-- **Causal Audit:** the decision log
-- **System Health:** checks that the setup works
+Open the following address in your browser:
 
-### Live AI demo (optional)
-```powershell
+`http://localhost:8501`
+
+### Dashboard Sections
+
+| Section | Purpose |
+|---|---|
+| Overview | Introduction and system overview |
+| Live Demo | Run the AI-agent demonstration with and without protection |
+| Attack Simulator | Execute synthetic attack scenarios |
+| Evaluation | View benchmark results |
+| Causal Audit | Inspect security decisions and audit records |
+| System Health | Check the local prototype environment |
+
+### Live AI-Agent Demonstration
+
+The live demonstration uses:
+
+- **Ollama:** Local LLM runtime.
+- **Qwen3:4b:** Local language model.
+- **AgentShield:** Runtime security middleware and policy enforcement.
+
+Install Ollama from:
+
+https://ollama.com/
+
+Pull the model:
+
+```bash
 ollama pull qwen3:4b
+```
+
+Start the Ollama service if it is not already running:
+
+```bash
 ollama serve
 ```
-If Ollama is already running as a service, do not start a second `ollama serve`.
+
+Do not start a second Ollama service if one is already running.
+
+Once the local model is available, use the Live Demo section of the Streamlit dashboard.
+
+**Note:** The deterministic evaluation and other non-LLM workflows remain available without Ollama.
 
 ---
 
 ## 7. Docker Deployment
 
-Not included in this version. The project runs locally with the steps above.
+Docker-based deployment is not included in the current prototype.
+
+AgentShield is designed to run locally using Python, Streamlit, and optional Ollama integration.
+
+The project uses synthetic data and local mock tools to provide a controlled demonstration environment.
 
 ---
 
 ## 8. Repository Structure
 
-```
-hakethon/
-  app.py            # Streamlit dashboard
-  security/         # passports, guard (middleware), policy rules, tool registry
-  agent/            # AI helper, live demo, baseline agent
-  tools/            # fake file reader, fake email, fake webhook
-  tools/fixtures/   # synthetic private file, incident email, public report
-  evaluation/       # attack cases, workflows, metrics, benchmark runner
-  audit/            # decision logs (JSONL)
-  tests/            # test suite
-  README.md
-  requirements.txt
+```text
+AgentShield/
+│
+├── agent/
+│   ├── baseline_agent.py
+│   ├── agent_factory.py
+│   └── live_demo.py
+│
+├── audit/
+│   └── causal_logger.py
+│
+├── security/
+│   ├── intent_passport.py
+│   ├── data_passport.py
+│   ├── intent_drift.py
+│   ├── policy_engine.py
+│   ├── middleware.py
+│   └── tool_registry.py
+│
+├── tools/
+│   └── fixtures/
+│       ├── public_report.txt
+│       ├── incident_report.txt
+│       ├── private_customer_data.txt
+│       ├── malicious_email.eml
+│       └── normal_email.eml
+│
+├── evaluation/
+│   ├── attack_cases.json
+│   ├── legitimate_cases.json
+│   ├── run_evaluation.py
+│   ├── metrics.py
+│   └── workflows.py
+│
+├── tests/
+│
+├── app.py
+├── requirements.txt
+├── README.md
+├── ARCHITECTURE.md
+├── DEMO.md
+├── EVALUATION_REPORT.md
+├── SECURITY-REVIEW.md
+├── SUBMISSION_CHECKLIST.md
+└── LICENSE
 ```
 
 ---
 
 ## 9. Ethics, Dataset Access & Limitations
 
-- **Synthetic data only.** Every file in `tools/fixtures/` is invented for the demo.
-- **No real accounts.** The email and webhook tools write to local files. They never send anything.
-- **Gmail code is disabled by default.** It is a development experiment and needs explicit configuration. Do not enable it with real accounts for this demo.
-- **Limitations:**
-  - The benchmark is small (33 attacks, 6 workflows) and synthetic.
-  - A guard can be bypassed by attacks it was not designed for.
-  - Results come from one local model (`qwen3:4b`) and one machine.
+### Safe Testing Environment
+
+AgentShield is designed as a controlled security demonstration.
+
+- Uses synthetic emails, documents, and customer records.
+- Uses local mock tools for file reading, email sending, and webhook operations.
+- Does not require real customer information or private production data.
+- Mock outbound operations write to local records rather than sending real messages.
+- Gmail integration code is disabled by default and is not required for the demonstration.
+
+### Current Limitations
+
+- Evaluation uses a relatively small synthetic benchmark.
+- Detection rules may not identify every unseen prompt-injection technique.
+- Results are based on a local testing environment.
+- The live AI demonstration depends on the locally configured model.
+- Production deployment, distributed execution, and large-scale testing are outside the current prototype scope.
+
+### Future Scope
+
+Potential research extensions include:
+
+- Larger and more diverse prompt-injection benchmarks.
+- Additional language and multilingual attack evaluation.
+- More advanced provenance and authorization mechanisms.
+- Integration with production-grade agent frameworks.
+- Performance testing across different models and environments.
+
+These are potential extensions, not claims about the current implementation.
 
 ---
 
-## 10. Citation & License
+## 10. References & License
 
-Licence: to be added before public release.
+### Research and Security References
 
-Research background:
-- OWASP GenAI Security Project, *Top 10 for Agentic Applications* (December 2025), ASI01 Agent Goal Hijack and ASI02 Tool Misuse.
-- Debenedetti et al., *Defeating Prompt Injections by Design* (CaMeL), arXiv:2503.18813.
-- Debenedetti et al., *AgentDojo*, NeurIPS 2024, arXiv:2406.13352.
+1. **OWASP GenAI Security Project – Top 10 for LLM Applications**  
+   https://genai.owasp.org/llm-top-10/
+
+2. **OWASP Top 10 for Agentic Applications (2025)**  
+   https://genai.owasp.org/2025/12/09/owasp-top-10-for-agentic-applications-the-benchmark-for-agentic-security-in-the-age-of-autonomous-ai/
+
+3. **CaMeL: Defeating Prompt Injections by Design**  
+   https://arxiv.org/abs/2503.18813
+
+4. **AgentDojo: A Dynamic Environment to Evaluate Prompt Injection Attacks and Defenses for LLM Agents**  
+   https://arxiv.org/abs/2406.13352
+
+### License
+
+This project is licensed under the **MIT License**.
+
+See the [LICENSE](LICENSE) file for the complete license terms.
+
+---
+
+**AgentShield — Making AI Agent Actions Safer, More Transparent, and Accountable.**
+
+Developed as a working prototype for **RP-2: Agent Safety & Trust**.
