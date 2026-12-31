@@ -7,9 +7,6 @@ AgentShield is a local, safe demo for Problem Statement RP-2 (Agent Safety & Tru
 - **Without protection:** the helper leaks the file.
 - **With protection:** a guard checks each action before it runs and stops the leak, with a plain-English reason.
 
-All data is fake. Nothing is sent to the internet.
-
-> This project is an independent prototype. It is not affiliated with the organisers, and it does not claim official compliance with RP-2.
 
 ---
 
